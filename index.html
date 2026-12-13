@@ -1,0 +1,1721 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RouteCast — Route Weather & Snow Accumulation Tracker</title>
+    
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        midnight: {
+                            950: '#060B14',
+                            900: '#0B1324',
+                            850: '#101B33',
+                            800: '#162442',
+                            700: '#1E3159',
+                        },
+                        frost: {
+                            50: '#F0F7FF',
+                            100: '#E0EFFE',
+                            200: '#BAE0FD',
+                            400: '#38BDF8',
+                            500: '#0EA5E9',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+    <style>
+        /* Custom Scrollbar for Midnight Winter Theme */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0B1324;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #1E3159;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #38BDF8;
+        }
+
+        /* Google Maps Dark InfoWindow & Autocomplete Overrides */
+        .gm-style .gm-style-iw-c {
+            background-color: #101B33 !important;
+            color: #F8FAFC !important;
+            border: 1px solid #1E3159 !important;
+            border-radius: 14px !important;
+            box-shadow: 0 12px 30px -5px rgba(0, 0, 0, 0.75) !important;
+            padding: 12px !important;
+        }
+        .gm-style .gm-style-iw-d {
+            overflow: auto !important;
+            color: #F8FAFC !important;
+        }
+        .gm-style .gm-style-iw-tc::after {
+            background: #101B33 !important;
+        }
+        .gm-ui-hover-effect {
+            filter: invert(1) opacity(0.8);
+        }
+        .pac-container {
+            background-color: #101B33 !important;
+            border: 1px solid #1E3159 !important;
+            border-radius: 12px !important;
+            margin-top: 4px;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.6) !important;
+            font-family: 'Inter', sans-serif !important;
+            z-index: 9999 !important;
+        }
+        .pac-item {
+            border-top: 1px solid #1E3159 !important;
+            color: #CBD5E1 !important;
+            padding: 8px 12px !important;
+            cursor: pointer;
+        }
+        .pac-item:hover, .pac-item-selected {
+            background-color: #162442 !important;
+        }
+        .pac-item-query {
+            color: #F8FAFC !important;
+            font-weight: 600;
+        }
+
+        /* Subtle Snowfall Shimmer */
+        @keyframes pulseGlow {
+            0%, 100% { box-shadow: 0 0 12px rgba(56, 189, 248, 0.25); }
+            50% { box-shadow: 0 0 22px rgba(56, 189, 248, 0.55); }
+        }
+        .snow-alert-glow {
+            animation: pulseGlow 3s infinite;
+        }
+
+        /* Native datetime-local dark theme icon fix */
+        input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+            filter: invert(1) opacity(0.75);
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body class="bg-midnight-950 text-slate-100 antialiased selection:bg-frost-500 selection:text-white overflow-x-hidden">
+
+    <!-- Top Navigation Bar -->
+    <header class="sticky top-0 z-50 bg-midnight-900/90 backdrop-blur-md border-b border-slate-800/80 px-4 py-3">
+        <div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-3">
+            <!-- Brand Identity -->
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-400 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/20">
+                    <!-- Snowflake + Route SVG Icon -->
+                    <svg class="w-6 h-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v18m0-18l-3 3m3-3l3 3m-3 15l-3-3m3 3l3-3M3 12h18M3 12l3-3m-3 3l3 3m15-3l-3-3m3 3l-3 3" />
+                    </svg>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h1 class="text-lg font-bold tracking-tight text-white">RouteCast</h1>
+                        <span class="px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider bg-sky-500/15 text-sky-300 border border-sky-500/30 rounded-full">Google Maps + Snow ETA</span>
+                    </div>
+                    <p class="text-xs text-slate-400 hidden sm:block">Google Directions routing paired with Open-Meteo arrival-time snow accumulation</p>
+                </div>
+            </div>
+
+            <!-- Controls: Google Maps API Key Status, Blizzard Sim & Unit Toggle -->
+            <div class="flex flex-wrap items-center gap-2.5">
+                <!-- Google Maps Engine Status Pill / Button -->
+                <button type="button" onclick="openApiKeyModal()" id="apiKeyStatusBtn"
+                    class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-midnight-950 hover:bg-midnight-800 border border-slate-700/80 text-xs font-medium text-slate-200 transition cursor-pointer">
+                    <span id="apiKeyDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+                    <span id="apiKeyStatusLabel">Demo Mode (Set Google Key)</span>
+                </button>
+
+                <!-- Metric / Imperial Unit Toggle -->
+                <div class="flex items-center bg-midnight-950 p-1 rounded-xl border border-slate-800" role="group" aria-label="Measurement Units">
+                    <button id="btnMetric" onclick="setUnits('metric')" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all bg-sky-500 text-white shadow-sm cursor-pointer">
+                        Metric (°C, cm)
+                    </button>
+                    <button id="btnImperial" onclick="setUnits('imperial')" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all text-slate-400 hover:text-white cursor-pointer">
+                        Imperial (°F, in)
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Google Maps API Key Configuration Modal -->
+    <div id="apiKeyModal" class="hidden fixed inset-0 z-50 bg-midnight-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="w-full max-w-lg bg-midnight-900 border border-slate-700/90 rounded-2xl shadow-2xl overflow-hidden">
+            <div class="p-5 border-b border-slate-800 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-lg bg-sky-500/20 border border-sky-500/40 flex items-center justify-center text-sky-400">
+                        🗺️
+                    </div>
+                    <div>
+                        <h2 class="text-base font-bold text-white">Google Maps API Configuration</h2>
+                        <p class="text-xs text-slate-400">Enable Google Places Autocomplete & Directions Routing</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeApiKeyModal()" class="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-midnight-800 transition cursor-pointer">✕</button>
+            </div>
+
+            <div class="p-5 space-y-4">
+                <div>
+                    <label for="googleApiKeyInput" class="block text-xs font-semibold text-slate-300 mb-1.5">Google Maps JavaScript API Key</label>
+                    <input type="password" id="googleApiKeyInput" placeholder="AIzaSy..."
+                        class="w-full px-3.5 py-2.5 bg-midnight-950 border border-slate-700 rounded-xl text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:border-sky-400 focus:ring-1 focus:ring-sky-400">
+                    <p class="text-[11px] text-slate-400 mt-1.5 leading-relaxed">
+                        Stored locally in your browser (<code class="text-sky-300">localStorage</code>). Requires <strong>Maps JavaScript API</strong>, <strong>Places API</strong>, and <strong>Directions API</strong> enabled in Google Cloud Console.
+                    </p>
+                </div>
+
+                <div class="p-3 rounded-xl bg-midnight-950/90 border border-slate-800 text-xs text-slate-300 space-y-1">
+                    <div class="font-semibold text-sky-300">No API Key handy?</div>
+                    <p class="text-slate-400">Use <strong>Demo Mode</strong> to test preset winter corridors with simulated Google Directions geometry and live Open-Meteo snow accumulation forecasts.</p>
+                </div>
+            </div>
+
+            <div class="px-5 py-3.5 bg-midnight-850 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                <button type="button" onclick="activateDemoModeFromModal()"
+                    class="px-4 py-2 rounded-xl bg-midnight-950 hover:bg-midnight-800 border border-slate-700 text-xs font-semibold text-slate-300 transition cursor-pointer">
+                    Continue in Demo Mode
+                </button>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="clearSavedApiKey()"
+                        class="px-3 py-2 rounded-xl text-xs font-medium text-rose-400 hover:bg-rose-500/10 transition cursor-pointer">
+                        Clear Key
+                    </button>
+                    <button type="button" onclick="saveAndLoadGoogleMapsKey()"
+                        class="px-4 py-2 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white text-xs font-semibold shadow-lg shadow-sky-500/20 transition cursor-pointer">
+                        Save & Load Google Maps
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Application Layout: Responsive Split View -->
+    <main class="max-w-[1600px] mx-auto flex flex-col lg:flex-row lg:h-[calc(100vh-65px)]">
+        
+        <!-- LEFT SIDEBAR: Route Planner, Summary & Waypoint Timeline -->
+        <aside class="w-full lg:w-[480px] xl:w-[520px] flex-shrink-0 bg-midnight-900 border-r border-slate-800/80 flex flex-col lg:h-full overflow-y-auto">
+            
+            <!-- Inline API Key Prompt Banner (shown when in Demo Mode) -->
+            <div id="demoCalloutBanner" class="mx-4 mt-4 p-3 rounded-xl bg-sky-500/10 border border-sky-500/30 flex items-center justify-between gap-3">
+                <div class="text-xs text-slate-300">
+                    <span class="font-semibold text-sky-300">Running in Demo Mode:</span> Add your Google Maps API key for live address autocomplete & traffic-aware routing.
+                </div>
+                <button type="button" onclick="openApiKeyModal()"
+                    class="px-3 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-white text-xs font-semibold whitespace-nowrap transition cursor-pointer">
+                    Add Key
+                </button>
+            </div>
+
+            <!-- Route Input Card -->
+            <section class="p-4 sm:p-5 border-b border-slate-800/80 bg-midnight-850/50">
+                <form id="routeForm" class="space-y-3.5">
+                    <!-- Start & Destination Inputs (Google Places Autocomplete attaches here) -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label for="startInput" class="block text-xs font-medium text-slate-400 mb-1">Origin</label>
+                            <div class="relative">
+                                <span class="absolute left-3 top-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-4 ring-emerald-400/20"></span>
+                                <input type="text" id="startInput" value="Ottawa, ON" placeholder="Enter origin city or address" required
+                                    class="w-full pl-8 pr-3 py-2.5 bg-midnight-950 border border-slate-700/80 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-sky-400 focus:ring-1 focus:ring-sky-400 transition">
+                            </div>
+                        </div>
+                        <div>
+                            <label for="endInput" class="block text-xs font-medium text-slate-400 mb-1">Destination</label>
+                            <div class="relative">
+                                <span class="absolute left-3 top-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full bg-rose-400 ring-4 ring-rose-400/20"></span>
+                                <input type="text" id="endInput" value="Montreal, QC" placeholder="Enter destination city or address" required
+                                    class="w-full pl-8 pr-3 py-2.5 bg-midnight-950 border border-slate-700/80 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-sky-400 focus:ring-1 focus:ring-sky-400 transition">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Departure Time & Submit Button -->
+                    <div class="flex flex-col sm:flex-row gap-3 items-stretch sm:items-end">
+                        <div class="flex-1">
+                            <label for="departureInput" class="block text-xs font-medium text-slate-400 mb-1">Departure Date & Time</label>
+                            <input type="datetime-local" id="departureInput" required
+                                class="w-full px-3 py-2.5 bg-midnight-950 border border-slate-700/80 rounded-xl text-sm text-white focus:outline-none focus:border-sky-400 focus:ring-1 focus:ring-sky-400 transition">
+                        </div>
+                        <button type="submit" id="analyzeBtn"
+                            class="px-5 py-2.5 bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white font-semibold text-sm rounded-xl shadow-lg shadow-sky-500/25 flex items-center justify-center gap-2 transition active:scale-[0.98] cursor-pointer">
+                            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
+                            </svg>
+                            <span>Check Route</span>
+                        </button>
+                    </div>
+                </form>
+
+                <!-- Quick-Test Winter Route Presets & Blizzard Toggle -->
+                <div class="mt-3.5 pt-3 border-t border-slate-800/70">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-[11px] font-medium uppercase tracking-wider text-slate-400">Quick Winter Corridors</span>
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
+                            <input type="checkbox" id="blizzardToggle" onchange="analyzeRoute()" class="sr-only peer">
+                            <div class="w-7 h-4 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-sky-500 relative"></div>
+                            <span class="text-[11px] text-sky-400 font-medium">Simulate Heavy Blizzard</span>
+                        </label>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5">
+                        <button type="button" onclick="loadPreset('Ottawa, ON', 'Montreal, QC')"
+                            class="px-2.5 py-1.5 rounded-lg bg-midnight-950 hover:bg-midnight-800 border border-slate-800 hover:border-sky-500/50 text-xs text-slate-300 transition cursor-pointer">
+                            🇨🇦 Ottawa → Montreal
+                        </button>
+                        <button type="button" onclick="loadPreset('Denver, CO', 'Vail, CO')"
+                            class="px-2.5 py-1.5 rounded-lg bg-midnight-950 hover:bg-midnight-800 border border-slate-800 hover:border-sky-500/50 text-xs text-slate-300 transition cursor-pointer">
+                            🏔️ Denver → Vail (I-70)
+                        </button>
+                        <button type="button" onclick="loadPreset('Buffalo, NY', 'Syracuse, NY')"
+                            class="px-2.5 py-1.5 rounded-lg bg-midnight-950 hover:bg-midnight-800 border border-slate-800 hover:border-sky-500/50 text-xs text-slate-300 transition cursor-pointer">
+                            ❄️ Buffalo → Syracuse
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Status / Error Message Banner (Replaces alert()) -->
+            <div id="statusBanner" class="hidden mx-4 mt-4 p-3 rounded-xl border text-xs flex items-start gap-2.5">
+                <div id="statusIcon" class="mt-0.5 flex-shrink-0"></div>
+                <div id="statusText" class="flex-1 leading-relaxed"></div>
+            </div>
+
+            <!-- Loading Skeleton / Spinner -->
+            <div id="loadingOverlay" class="hidden p-8 flex flex-col items-center justify-center text-center space-y-3">
+                <div class="w-10 h-10 border-4 border-sky-500/30 border-t-sky-400 rounded-full animate-spin"></div>
+                <div>
+                    <p id="loadingStepText" class="text-sm font-medium text-white">Calculating Google Directions route...</p>
+                    <p class="text-xs text-slate-400 mt-1">Sampling leg checkpoints & querying Open-Meteo hourly snow models</p>
+                </div>
+            </div>
+
+            <!-- Route Summary Banner -->
+            <section id="summarySection" class="hidden p-4 sm:p-5 border-b border-slate-800/80 bg-gradient-to-b from-midnight-850 to-midnight-900">
+                <div class="flex items-center justify-between gap-2 mb-3">
+                    <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Trip Forecast Summary</h2>
+                    <span id="riskBadge" class="px-2.5 py-1 rounded-full text-xs font-semibold border flex items-center gap-1.5">
+                        <!-- Dynamically populated -->
+                    </span>
+                </div>
+
+                <!-- 4 Key Metric Cards -->
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    <div class="p-3 rounded-xl bg-midnight-950/90 border border-slate-800/90">
+                        <span class="text-[11px] text-slate-400 block">Distance / Drive</span>
+                        <span id="sumDistance" class="text-sm font-bold text-white font-mono mt-0.5 block">--</span>
+                        <span id="sumDuration" class="text-[11px] text-sky-400 font-medium block">--</span>
+                    </div>
+                    <div class="p-3 rounded-xl bg-midnight-950/90 border border-slate-800/90">
+                        <span class="text-[11px] text-slate-400 block">Est. Arrival</span>
+                        <span id="sumArrivalTime" class="text-sm font-bold text-white font-mono mt-0.5 block">--</span>
+                        <span id="sumDepartureTime" class="text-[11px] text-slate-400 block">Dep: --</span>
+                    </div>
+                    <div class="p-3 rounded-xl bg-midnight-950/90 border border-sky-500/30 snow-alert-glow">
+                        <span class="text-[11px] text-sky-300 block">Max New Snow</span>
+                        <span id="sumPeakSnow" class="text-sm font-bold text-sky-300 font-mono mt-0.5 block">--</span>
+                        <span class="text-[10px] text-slate-400 block">Before arrival</span>
+                    </div>
+                    <div class="p-3 rounded-xl bg-midnight-950/90 border border-slate-800/90">
+                        <span class="text-[11px] text-slate-400 block">Temp Range</span>
+                        <span id="sumTempRange" class="text-sm font-bold text-white font-mono mt-0.5 block">--</span>
+                        <span id="sumMaxWind" class="text-[11px] text-slate-400 block">Wind: --</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Waypoint Timeline List -->
+            <section id="timelineSection" class="hidden p-4 sm:p-5 flex-1">
+                <div class="flex items-center justify-between mb-3">
+                    <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Arrival Timeline & Snow Accumulation</h3>
+                    <span id="waypointCountBadge" class="text-[11px] text-slate-400 font-mono">0 checkpoints</span>
+                </div>
+                <div id="timelineContainer" class="space-y-3 relative">
+                    <!-- Waypoint cards injected here -->
+                </div>
+            </section>
+        </aside>
+
+        <!-- RIGHT PANEL: Interactive Google Map (or Demo SVG Map) + Snow/Temp Trend Chart -->
+        <section class="flex-1 flex flex-col bg-midnight-950 lg:h-full overflow-hidden">
+            
+            <!-- Map Container -->
+            <div class="relative w-full h-[380px] sm:h-[450px] lg:flex-1">
+                <!-- Google Maps Canvas -->
+                <div id="googleMap" class="w-full h-full z-10"></div>
+
+                <!-- Demo Mode Interactive Canvas Fallback (visible only when no Google Maps key is loaded) -->
+                <div id="demoMapContainer" class="hidden absolute inset-0 z-10 bg-midnight-950 flex flex-col">
+                    <canvas id="demoRouteCanvas" class="w-full h-full block cursor-pointer"></canvas>
+                    <div class="absolute top-3 right-3 px-3 py-1.5 rounded-xl bg-midnight-900/90 border border-slate-700/80 text-[11px] text-slate-300 backdrop-blur-md">
+                        Simulated Google Directions Vector View • <button onclick="openApiKeyModal()" class="text-sky-400 underline cursor-pointer">Switch to Live Google Maps</button>
+                    </div>
+                </div>
+
+                <!-- Floating Map Legend -->
+                <div class="absolute bottom-4 left-4 z-20 bg-midnight-900/90 backdrop-blur-md border border-slate-800 rounded-xl p-3 shadow-xl pointer-events-auto">
+                    <p class="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Snowfall By Arrival</p>
+                    <div class="flex flex-wrap items-center gap-3 text-xs">
+                        <div class="flex items-center gap-1.5">
+                            <span class="w-3 h-3 rounded-full bg-emerald-400 border border-white/40"></span>
+                            <span class="text-slate-300">Low / Clear</span>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <span class="w-3 h-3 rounded-full bg-sky-400 border border-white/40"></span>
+                            <span class="text-slate-300">Moderate</span>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <span class="w-3 h-3 rounded-full bg-indigo-400 border border-white/40"></span>
+                            <span class="text-slate-300">High</span>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <span class="w-3 h-3 rounded-full bg-rose-500 border border-white/40"></span>
+                            <span class="text-slate-300">Severe Snow</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Bottom Visualization Panel: Temperature & Cumulative Snowfall Chart -->
+            <div id="chartPanel" class="hidden h-[240px] sm:h-[260px] bg-midnight-900 border-t border-slate-800/90 p-4 flex flex-col">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                    <div>
+                        <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-300">Route Progression: Cumulative Snowfall & Temperature at Arrival</h3>
+                        <p class="text-[11px] text-slate-400">Tracks snow accumulated from departure up to your exact ETA at each checkpoint</p>
+                    </div>
+                    <div class="flex items-center gap-4 text-xs">
+                        <span class="flex items-center gap-1.5 text-sky-300">
+                            <span class="w-3 h-3 rounded-sm bg-sky-400/50 border border-sky-400"></span>
+                            New Snow Before ETA
+                        </span>
+                        <span class="flex items-center gap-1.5 text-amber-300">
+                            <span class="w-3 h-0.5 bg-amber-400"></span>
+                            Temp at ETA
+                        </span>
+                    </div>
+                </div>
+                <div class="relative flex-1 w-full min-h-0">
+                    <canvas id="weatherChart"></canvas>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <script>
+        /**
+         * ============================================================================
+         * RouteCast — Google Maps + Open-Meteo Snow Accumulation Tracker
+         * Single-File Web Application
+         * ============================================================================
+         */
+
+        const STORAGE_KEY_API = 'routecast_google_maps_api_key';
+
+        // Global Application State
+        const state = {
+            units: 'metric', // 'metric' (°C, cm, km/h, km) or 'imperial' (°F, in, mph, mi)
+            googleApiKey: '',
+            googleMapsReady: false,
+            demoMode: true,
+            // Google Maps SDK Instances
+            gMap: null,
+            directionsService: null,
+            directionsRenderer: null,
+            startAutocomplete: null,
+            endAutocomplete: null,
+            gMarkers: [],
+            activeInfoWindow: null,
+            // Chart & Cached Route State
+            chartInstance: null,
+            currentRouteData: null,
+            selectedWaypointIdx: null
+        };
+
+        // Sleek Dark Winter Google Maps Style Array
+        const DARK_WINTER_MAP_STYLES = [
+            { elementType: 'geometry', stylers: [{ color: '#0b1324' }] },
+            { elementType: 'labels.text.stroke', stylers: [{ color: '#060b14' }] },
+            { elementType: 'labels.text.fill', stylers: [{ color: '#8ea4c8' }] },
+            { featureType: 'administrative.locality', elementType: 'labels.text.fill', stylers: [{ color: '#bae0fd' }] },
+            { featureType: 'poi', elementType: 'labels.text.fill', stylers: [{ color: '#64748b' }] },
+            { featureType: 'poi.park', elementType: 'geometry', stylers: [{ color: '#0e1b2e' }] },
+            { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#162442' }] },
+            { featureType: 'road', elementType: 'geometry.stroke', stylers: [{ color: '#1e3159' }] },
+            { featureType: 'road.highway', elementType: 'geometry', stylers: [{ color: '#1e3a6e' }] },
+            { featureType: 'road.highway', elementType: 'geometry.stroke', stylers: [{ color: '#2b5299' }] },
+            { featureType: 'road.highway', elementType: 'labels.text.fill', stylers: [{ color: '#e0effe' }] },
+            { featureType: 'transit', elementType: 'geometry', stylers: [{ color: '#101b33' }] },
+            { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#050a14' }] },
+            { featureType: 'water', elementType: 'labels.text.fill', stylers: [{ color: '#38bdf8' }] }
+        ];
+
+        // Preset Winter Corridors for Demo Mode & Instant Testing
+        const DEMO_CORRIDORS = {
+            'ottawa, on|montreal, qc': {
+                distanceMeters: 199000,
+                durationSeconds: 7800, // 2h 10m
+                waypoints: [
+                    { label: 'Ottawa, ON', lat: 45.4215, lon: -75.6972 },
+                    { label: 'Rockland, ON', lat: 45.5469, lon: -75.2917 },
+                    { label: 'Hawkesbury, ON', lat: 45.6078, lon: -74.6064 },
+                    { label: 'Rigaud, QC', lat: 45.4792, lon: -74.3036 },
+                    { label: 'Vaudreuil-Dorion, QC', lat: 45.4000, lon: -74.0333 },
+                    { label: 'Montreal, QC', lat: 45.5017, lon: -73.5673 }
+                ]
+            },
+            'denver, co|vail, co': {
+                distanceMeters: 156000,
+                durationSeconds: 6600, // 1h 50m
+                waypoints: [
+                    { label: 'Denver, CO', lat: 39.7392, lon: -104.9903 },
+                    { label: 'Idaho Springs, CO', lat: 39.7425, lon: -105.5136 },
+                    { label: 'Georgetown, CO', lat: 39.7061, lon: -105.6975 },
+                    { label: 'Eisenhower Tunnel, CO', lat: 39.6783, lon: -105.9122 },
+                    { label: 'Frisco, CO', lat: 39.5744, lon: -106.0975 },
+                    { label: 'Vail, CO', lat: 39.6403, lon: -106.3742 }
+                ]
+            },
+            'buffalo, ny|syracuse, ny': {
+                distanceMeters: 241000,
+                durationSeconds: 8400, // 2h 20m
+                waypoints: [
+                    { label: 'Buffalo, NY', lat: 42.8864, lon: -78.8784 },
+                    { label: 'Batavia, NY', lat: 42.9981, lon: -78.1875 },
+                    { label: 'Rochester (South), NY', lat: 43.0631, lon: -77.6742 },
+                    { label: 'Geneva, NY', lat: 42.8689, lon: -76.9778 },
+                    { label: 'Weedsport, NY', lat: 43.0473, lon: -76.5633 },
+                    { label: 'Syracuse, NY', lat: 43.0481, lon: -76.1474 }
+                ]
+            }
+        };
+
+        /**
+         * Global callback triggered automatically when the Google Maps JS SDK finishes loading
+         */
+        window.initGoogleMapsSDK = function () {
+            try {
+                state.googleMapsReady = true;
+                state.demoMode = false;
+
+                // Show Google Map container & hide Demo canvas
+                document.getElementById('googleMap').classList.remove('hidden');
+                document.getElementById('demoMapContainer').classList.add('hidden');
+                document.getElementById('demoCalloutBanner').classList.add('hidden');
+
+                // Initialize Google Map with Dark Winter theme
+                state.gMap = new google.maps.Map(document.getElementById('googleMap'), {
+                    center: { lat: 45.46, lng: -74.63 },
+                    zoom: 7,
+                    styles: DARK_WINTER_MAP_STYLES,
+                    mapTypeControl: false,
+                    streetViewControl: false,
+                    fullscreenControl: true,
+                    zoomControlOptions: {
+                        position: google.maps.ControlPosition.TOP_RIGHT
+                    }
+                });
+
+                state.directionsService = new google.maps.DirectionsService();
+                state.directionsRenderer = new google.maps.DirectionsRenderer({
+                    map: state.gMap,
+                    suppressMarkers: true, // We render custom snow-severity SVG markers
+                    polylineOptions: {
+                        strokeColor: '#38BDF8',
+                        strokeWeight: 5,
+                        strokeOpacity: 0.9
+                    }
+                });
+
+                state.activeInfoWindow = new google.maps.InfoWindow();
+
+                // Attach Google Places Autocomplete to Origin and Destination inputs
+                const startInput = document.getElementById('startInput');
+                const endInput = document.getElementById('endInput');
+
+                state.startAutocomplete = new google.maps.places.Autocomplete(startInput, {
+                    fields: ['formatted_address', 'geometry', 'name']
+                });
+                state.endAutocomplete = new google.maps.places.Autocomplete(endInput, {
+                    fields: ['formatted_address', 'geometry', 'name']
+                });
+
+                updateApiKeyStatusUI(true);
+                analyzeRoute();
+            } catch (err) {
+                console.error('Google Maps initialization error:', err);
+                fallbackToDemoMode('Google Maps SDK failed to initialize. Check that your API key is valid and has Maps JavaScript, Places, and Directions APIs enabled.');
+            }
+        };
+
+        /**
+         * Global authentication failure hook invoked by Google Maps SDK if key is invalid/restricted
+         */
+        window.gm_authFailure = function () {
+            fallbackToDemoMode('Google Maps authentication failed. Verify your API key, billing status, and enabled APIs (Maps JS, Places, Directions).');
+        };
+
+        /**
+         * App Bootstrapping
+         */
+        window.addEventListener('DOMContentLoaded', () => {
+            setDefaultDepartureTime();
+
+            document.getElementById('routeForm').addEventListener('submit', (e) => {
+                e.preventDefault();
+                analyzeRoute();
+            });
+
+            window.addEventListener('resize', () => {
+                if (state.demoMode && state.currentRouteData) {
+                    renderDemoCanvasMap(state.currentRouteData.waypoints);
+                }
+            });
+
+            // Check if user previously saved a Google Maps API key
+            const savedKey = localStorage.getItem(STORAGE_KEY_API);
+            if (savedKey && savedKey.trim()) {
+                state.googleApiKey = savedKey.trim();
+                document.getElementById('googleApiKeyInput').value = state.googleApiKey;
+                loadGoogleMapsScript(state.googleApiKey);
+            } else {
+                // Start seamlessly in Demo Mode & display non-blocking prompt
+                enableDemoMode();
+                analyzeRoute();
+            }
+        });
+
+        /**
+         * Dynamically injects the Google Maps JS SDK script tag with Places & Geometry libraries
+         */
+        function loadGoogleMapsScript(apiKey) {
+            // Remove existing script if reloading a new key
+            const existingScript = document.getElementById('google-maps-sdk-script');
+            if (existingScript) {
+                existingScript.remove();
+            }
+
+            updateLoadingText('Loading Google Maps JavaScript SDK...');
+            document.getElementById('loadingOverlay').classList.remove('hidden');
+
+            const script = document.createElement('script');
+            script.id = 'google-maps-sdk-script';
+            script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&libraries=places,geometry&callback=initGoogleMapsSDK`;
+            script.async = true;
+            script.defer = true;
+            script.onerror = () => {
+                fallbackToDemoMode('Network error while loading Google Maps SDK. Switched to Demo Mode.');
+            };
+            document.head.appendChild(script);
+        }
+
+        /**
+         * API Key Modal Controls
+         */
+        function openApiKeyModal() {
+            document.getElementById('googleApiKeyInput').value = state.googleApiKey || '';
+            document.getElementById('apiKeyModal').classList.remove('hidden');
+        }
+
+        function closeApiKeyModal() {
+            document.getElementById('apiKeyModal').classList.add('hidden');
+        }
+
+        function saveAndLoadGoogleMapsKey() {
+            const inputVal = document.getElementById('googleApiKeyInput').value.trim();
+            if (!inputVal) {
+                showStatus('error', 'Please paste a valid Google Maps JavaScript API key, or click "Continue in Demo Mode".');
+                closeApiKeyModal();
+                return;
+            }
+            state.googleApiKey = inputVal;
+            localStorage.setItem(STORAGE_KEY_API, inputVal);
+            closeApiKeyModal();
+            hideStatus();
+            loadGoogleMapsScript(inputVal);
+        }
+
+        function clearSavedApiKey() {
+            localStorage.removeItem(STORAGE_KEY_API);
+            state.googleApiKey = '';
+            state.googleMapsReady = false;
+            document.getElementById('googleApiKeyInput').value = '';
+            closeApiKeyModal();
+            enableDemoMode();
+            analyzeRoute();
+        }
+
+        function activateDemoModeFromModal() {
+            closeApiKeyModal();
+            enableDemoMode();
+            analyzeRoute();
+        }
+
+        function enableDemoMode() {
+            state.demoMode = true;
+            state.googleMapsReady = false;
+            document.getElementById('googleMap').classList.add('hidden');
+            document.getElementById('demoMapContainer').classList.remove('hidden');
+            document.getElementById('demoCalloutBanner').classList.remove('hidden');
+            updateApiKeyStatusUI(false);
+        }
+
+        function fallbackToDemoMode(reasonMessage) {
+            enableDemoMode();
+            showStatus('warning', reasonMessage);
+            analyzeRoute();
+        }
+
+        function updateApiKeyStatusUI(isGoogleActive) {
+            const dot = document.getElementById('apiKeyDot');
+            const label = document.getElementById('apiKeyStatusLabel');
+            if (isGoogleActive) {
+                dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+                label.textContent = 'Google Maps Active';
+            } else {
+                dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+                label.textContent = 'Demo Mode (Set Google Key)';
+            }
+        }
+
+        /**
+         * Sets the departure datetime-local input to the current local time (rounded to nearest 15 min)
+         */
+        function setDefaultDepartureTime() {
+            const now = new Date();
+            now.setMinutes(Math.ceil(now.getMinutes() / 15) * 15, 0, 0);
+            const offset = now.getTimezoneOffset() * 60000;
+            const localISOTime = new Date(now.getTime() - offset).toISOString().slice(0, 16);
+            document.getElementById('departureInput').value = localISOTime;
+        }
+
+        /**
+         * Loads a preset winter corridor and triggers analysis
+         */
+        function loadPreset(start, end) {
+            document.getElementById('startInput').value = start;
+            document.getElementById('endInput').value = end;
+            analyzeRoute();
+        }
+
+        /**
+         * Toggle between Metric (°C, cm, km/h) and Imperial (°F, in, mph)
+         */
+        function setUnits(unitSystem) {
+            if (state.units === unitSystem) return;
+            state.units = unitSystem;
+
+            const btnMetric = document.getElementById('btnMetric');
+            const btnImperial = document.getElementById('btnImperial');
+
+            if (unitSystem === 'metric') {
+                btnMetric.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition-all bg-sky-500 text-white shadow-sm cursor-pointer';
+                btnImperial.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition-all text-slate-400 hover:text-white cursor-pointer';
+            } else {
+                btnImperial.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition-all bg-sky-500 text-white shadow-sm cursor-pointer';
+                btnMetric.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition-all text-slate-400 hover:text-white cursor-pointer';
+            }
+
+            if (state.currentRouteData) {
+                renderDashboard(state.currentRouteData);
+            }
+        }
+
+        /**
+         * Display user feedback banner (replaces alert())
+         */
+        function showStatus(type, message) {
+            const banner = document.getElementById('statusBanner');
+            const icon = document.getElementById('statusIcon');
+            const text = document.getElementById('statusText');
+
+            banner.classList.remove('hidden', 'bg-rose-500/15', 'border-rose-500/40', 'text-rose-200', 'bg-amber-500/15', 'border-amber-500/40', 'text-amber-200', 'bg-sky-500/15', 'border-sky-500/40', 'text-sky-200');
+
+            if (type === 'error') {
+                banner.classList.add('bg-rose-500/15', 'border-rose-500/40', 'text-rose-200');
+                icon.innerHTML = '⚠️';
+            } else if (type === 'warning') {
+                banner.classList.add('bg-amber-500/15', 'border-amber-500/40', 'text-amber-200');
+                icon.innerHTML = '❄️';
+            } else {
+                banner.classList.add('bg-sky-500/15', 'border-sky-500/40', 'text-sky-200');
+                icon.innerHTML = 'ℹ️';
+            }
+
+            text.textContent = message;
+        }
+
+        function hideStatus() {
+            document.getElementById('statusBanner').classList.add('hidden');
+        }
+
+        function updateLoadingText(msg) {
+            document.getElementById('loadingStepText').textContent = msg;
+        }
+
+        /**
+         * ============================================================================
+         * Main Orchestrator: Google Directions (or Demo Corridor) -> Open-Meteo -> UI
+         * ============================================================================
+         */
+        async function analyzeRoute() {
+            const originQuery = document.getElementById('startInput').value.trim();
+            const destQuery = document.getElementById('endInput').value.trim();
+            const departureStr = document.getElementById('departureInput').value;
+            const forceBlizzardSim = document.getElementById('blizzardToggle').checked;
+
+            if (!originQuery || !destQuery || !departureStr) {
+                showStatus('error', 'Please enter an origin, destination, and valid departure time.');
+                return;
+            }
+
+            const departureDate = new Date(departureStr);
+            if (isNaN(departureDate.getTime())) {
+                showStatus('error', 'Invalid departure date/time selected.');
+                return;
+            }
+
+            // Reset UI Loading State
+            hideStatus();
+            document.getElementById('loadingOverlay').classList.remove('hidden');
+            document.getElementById('summarySection').classList.add('hidden');
+            document.getElementById('timelineSection').classList.add('hidden');
+            document.getElementById('chartPanel').classList.add('hidden');
+            document.getElementById('analyzeBtn').disabled = true;
+
+            try {
+                let routePayload;
+
+                if (state.googleMapsReady && !state.demoMode) {
+                    updateLoadingText('Requesting route from Google DirectionsService...');
+                    routePayload = await fetchGoogleDirectionsRoute(originQuery, destQuery, departureDate);
+                } else {
+                    updateLoadingText('Loading corridor checkpoints in Demo Mode...');
+                    routePayload = buildDemoCorridorRoute(originQuery, destQuery, departureDate);
+                }
+
+                // Query Open-Meteo Hourly Forecast for all sampled waypoints
+                updateLoadingText('Fetching Open-Meteo hourly snow accumulation models...');
+                const enrichedWaypoints = await fetchWaypointsWeather(
+                    routePayload.waypoints,
+                    departureDate,
+                    forceBlizzardSim
+                );
+
+                state.currentRouteData = {
+                    departureDate,
+                    totalDistanceMeters: routePayload.totalDistanceMeters,
+                    totalDurationSeconds: routePayload.totalDurationSeconds,
+                    directionsResult: routePayload.directionsResult || null,
+                    waypoints: enrichedWaypoints
+                };
+
+                if (forceBlizzardSim) {
+                    showStatus('warning', 'Simulated Heavy Blizzard active: previewing severe snow accumulation along your arrival timeline.');
+                }
+
+                renderDashboard(state.currentRouteData);
+
+            } catch (error) {
+                console.error('Route analysis error:', error);
+                showStatus('error', error.message || 'Unable to compute route weather. Please verify locations and try again.');
+            } finally {
+                document.getElementById('loadingOverlay').classList.add('hidden');
+                document.getElementById('analyzeBtn').disabled = false;
+            }
+        }
+
+        /**
+         * Executes Google Maps DirectionsService with traffic-aware departureTime
+         * and extracts accurate leg steps, cumulative durations, and sampled checkpoints.
+         */
+        function fetchGoogleDirectionsRoute(origin, destination, departureDate) {
+            return new Promise((resolve, reject) => {
+                // Google Directions drivingOptions requires departureTime >= now for traffic prediction
+                const now = new Date();
+                const effectiveDeparture = departureDate > now ? departureDate : now;
+
+                const request = {
+                    origin,
+                    destination,
+                    travelMode: google.maps.TravelMode.DRIVING,
+                    drivingOptions: {
+                        departureTime: effectiveDeparture,
+                        trafficModel: google.maps.TrafficModel.BEST_GUESS
+                    }
+                };
+
+                state.directionsService.route(request, (result, status) => {
+                    if (status !== google.maps.DirectionsStatus.OK || !result.routes || !result.routes[0]) {
+                        reject(new Error(`Google Directions could not find a route (${status}). Check your locations or API key permissions.`));
+                        return;
+                    }
+
+                    const route = result.routes[0];
+                    const leg = route.legs[0];
+
+                    // Prefer duration_in_traffic when available
+                    const totalDurationSeconds = (leg.duration_in_traffic ? leg.duration_in_traffic.value : leg.duration.value);
+                    const totalDistanceMeters = leg.distance.value;
+
+                    // Extract dense path points with cumulative distance & duration along leg steps
+                    const sampledWaypoints = sampleGoogleLegSteps(leg, departureDate, totalDistanceMeters, totalDurationSeconds);
+
+                    resolve({
+                        totalDistanceMeters,
+                        totalDurationSeconds,
+                        directionsResult: result,
+                        waypoints: sampledWaypoints
+                    });
+                });
+            });
+        }
+
+        /**
+         * Walks through Google Directions leg.steps to sample checkpoints every ~35 minutes
+         * with accurate coordinates, cumulative distance, and exact ETA.
+         */
+        function sampleGoogleLegSteps(leg, departureDate, totalDistanceMeters, totalDurationSeconds) {
+            // Flatten all step path vertices with cumulative duration and distance
+            const trackPoints = [];
+            let runningSeconds = 0;
+            let runningMeters = 0;
+
+            const rawDurationTotal = leg.duration.value || 1;
+            const trafficScaleFactor = totalDurationSeconds / rawDurationTotal;
+
+            leg.steps.forEach((step) => {
+                const stepDuration = (step.duration ? step.duration.value : 0) * trafficScaleFactor;
+                const stepDistance = step.distance ? step.distance.value : 0;
+                const path = step.path || [step.start_location, step.end_location];
+
+                for (let i = 0; i < path.length; i++) {
+                    const frac = path.length > 1 ? i / (path.length - 1) : 1;
+                    trackPoints.push({
+                        lat: path[i].lat(),
+                        lon: path[i].lng(),
+                        elapsedSeconds: runningSeconds + stepDuration * frac,
+                        distanceMeters: runningMeters + stepDistance * frac,
+                        instruction: step.instructions || ''
+                    });
+                }
+
+                runningSeconds += stepDuration;
+                runningMeters += stepDistance;
+            });
+
+            // Determine optimal number of checkpoints (target ~35 min intervals, min 2, max 10)
+            const targetIntervalSec = 35 * 60;
+            const numSegments = Math.max(2, Math.min(10, Math.round(totalDurationSeconds / targetIntervalSec)));
+
+            const waypoints = [];
+
+            for (let s = 0; s <= numSegments; s++) {
+                const targetElapsed = (s / numSegments) * totalDurationSeconds;
+
+                if (s === 0) {
+                    waypoints.push({
+                        index: 0,
+                        type: 'start',
+                        label: leg.start_address.split(',').slice(0, 2).join(',').trim(),
+                        lat: leg.start_location.lat(),
+                        lon: leg.start_location.lng(),
+                        distanceFromStartMeters: 0,
+                        elapsedSeconds: 0,
+                        eta: new Date(departureDate.getTime())
+                    });
+                } else if (s === numSegments) {
+                    waypoints.push({
+                        index: s,
+                        type: 'end',
+                        label: leg.end_address.split(',').slice(0, 2).join(',').trim(),
+                        lat: leg.end_location.lat(),
+                        lon: leg.end_location.lng(),
+                        distanceFromStartMeters: totalDistanceMeters,
+                        elapsedSeconds: totalDurationSeconds,
+                        eta: new Date(departureDate.getTime() + totalDurationSeconds * 1000)
+                    });
+                } else {
+                    // Find closest trackPoint to targetElapsed
+                    let closest = trackPoints[0];
+                    let minDiff = Infinity;
+                    for (let p = 0; p < trackPoints.length; p++) {
+                        const diff = Math.abs(trackPoints[p].elapsedSeconds - targetElapsed);
+                        if (diff < minDiff) {
+                            minDiff = diff;
+                            closest = trackPoints[p];
+                        }
+                    }
+
+                    // Extract clean road/town hint from HTML step instructions if available
+                    const cleanHint = extractCheckpointHint(closest.instruction, s);
+
+                    waypoints.push({
+                        index: s,
+                        type: 'waypoint',
+                        label: cleanHint,
+                        lat: closest.lat,
+                        lon: closest.lon,
+                        distanceFromStartMeters: closest.distanceMeters,
+                        elapsedSeconds: closest.elapsedSeconds,
+                        eta: new Date(departureDate.getTime() + closest.elapsedSeconds * 1000)
+                    });
+                }
+            }
+
+            return waypoints;
+        }
+
+        /**
+         * Extracts a readable highway/town label from Google Directions HTML step instructions
+         */
+        function extractCheckpointHint(htmlInstruction, index) {
+            if (!htmlInstruction) return `Checkpoint ${index}`;
+            const plain = htmlInstruction.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+            const towardMatch = plain.match(/toward\s+([A-Z][a-zA-Z\s.-]{2,24})/);
+            if (towardMatch && towardMatch[1]) {
+                return `Near ${towardMatch[1].trim()}`;
+            }
+            const ontoMatch = plain.match(/onto\s+([A-Z0-9-]{2,15})/);
+            if (ontoMatch && ontoMatch[1]) {
+                return `Checkpoint ${index} (${ontoMatch[1]})`;
+            }
+            return `Checkpoint ${index}`;
+        }
+
+        /**
+         * Builds a simulated Google Directions corridor when running in Demo Mode (without API Key)
+         */
+        function buildDemoCorridorRoute(originQuery, destQuery, departureDate) {
+            const key = `${originQuery.toLowerCase().trim()}|${destQuery.toLowerCase().trim()}`;
+            const reverseKey = `${destQuery.toLowerCase().trim()}|${originQuery.toLowerCase().trim()}`;
+
+            let corridor = DEMO_CORRIDORS[key];
+            if (!corridor && DEMO_CORRIDORS[reverseKey]) {
+                corridor = {
+                    ...DEMO_CORRIDORS[reverseKey],
+                    waypoints: [...DEMO_CORRIDORS[reverseKey].waypoints].reverse()
+                };
+            }
+            if (!corridor) {
+                // Default to Ottawa -> Montreal corridor geometry if custom text entered without API key
+                corridor = DEMO_CORRIDORS['ottawa, on|montreal, qc'];
+                showStatus('info', `Demo Mode uses preset corridor coordinates. Add your Google Maps API key to route custom addresses like "${originQuery}" → "${destQuery}".`);
+            }
+
+            const totalPoints = corridor.waypoints.length;
+            const waypoints = corridor.waypoints.map((pt, idx) => {
+                const frac = idx / (totalPoints - 1);
+                const elapsedSeconds = frac * corridor.durationSeconds;
+                return {
+                    index: idx,
+                    type: idx === 0 ? 'start' : (idx === totalPoints - 1 ? 'end' : 'waypoint'),
+                    label: pt.label,
+                    lat: pt.lat,
+                    lon: pt.lon,
+                    distanceFromStartMeters: frac * corridor.distanceMeters,
+                    elapsedSeconds,
+                    eta: new Date(departureDate.getTime() + elapsedSeconds * 1000)
+                };
+            });
+
+            return {
+                totalDistanceMeters: corridor.distanceMeters,
+                totalDurationSeconds: corridor.durationSeconds,
+                waypoints
+            };
+        }
+
+        /**
+         * Queries Open-Meteo Forecast API for all waypoints in parallel and calculates:
+         * 1. Weather at exact ETA hour
+         * 2. Cumulative New Snowfall from Departure Hour -> ETA Hour at that waypoint
+         * 3. Total Ground Snow Depth at ETA Hour
+         */
+        async function fetchWaypointsWeather(waypoints, departureDate, forceBlizzardSim) {
+            if (forceBlizzardSim) {
+                return generateSimulatedBlizzardWeather(waypoints);
+            }
+
+            const maxEta = waypoints[waypoints.length - 1].eta;
+            const now = new Date();
+            const daysAhead = Math.max(2, Math.min(14, Math.ceil((maxEta - now) / (1000 * 60 * 60 * 24)) + 2));
+
+            const lats = waypoints.map(w => w.lat.toFixed(4)).join(',');
+            const lons = waypoints.map(w => w.lon.toFixed(4)).join(',');
+
+            const url = `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&hourly=temperature_2m,precipitation,snowfall,snow_depth,weathercode,windspeed_10m&timezone=auto&forecast_days=${daysAhead}`;
+
+            try {
+                const res = await fetch(url);
+                if (!res.ok) throw new Error(`Open-Meteo API error (${res.status})`);
+                const rawData = await res.json();
+                const resultsArray = Array.isArray(rawData) ? rawData : [rawData];
+
+                return waypoints.map((wp, idx) => {
+                    const forecast = resultsArray[idx];
+                    if (!forecast || !forecast.hourly) {
+                        throw new Error('Incomplete Open-Meteo hourly response');
+                    }
+
+                    const hourly = forecast.hourly;
+                    const times = hourly.time;
+
+                    const depHourIdx = findClosestHourIndex(times, departureDate);
+                    const etaHourIdx = findClosestHourIndex(times, wp.eta);
+
+                    // Sum hourly snowfall (cm) from departure hour up to ETA hour at this checkpoint
+                    let accumulatedSnowCm = 0;
+                    const startLoop = Math.min(depHourIdx, etaHourIdx);
+                    for (let h = startLoop; h <= etaHourIdx; h++) {
+                        const hourlySnow = hourly.snowfall[h] || 0;
+                        if (h === etaHourIdx && etaHourIdx > depHourIdx) {
+                            const fractionOfHour = Math.max(0.25, (wp.eta.getMinutes() || 30) / 60);
+                            accumulatedSnowCm += hourlySnow * fractionOfHour;
+                        } else {
+                            accumulatedSnowCm += hourlySnow;
+                        }
+                    }
+
+                    // Open-Meteo snow_depth is in meters -> convert to cm
+                    const groundSnowDepthCm = (hourly.snow_depth[etaHourIdx] || 0) * 100;
+                    const tempC = hourly.temperature_2m[etaHourIdx] ?? 0;
+                    const windKmh = hourly.windspeed_10m[etaHourIdx] ?? 0;
+                    const hourlySnowRateCm = hourly.snowfall[etaHourIdx] ?? 0;
+                    const weatherCode = hourly.weathercode[etaHourIdx] ?? 0;
+
+                    return {
+                        ...wp,
+                        weather: {
+                            tempC,
+                            windKmh,
+                            hourlySnowRateCm,
+                            accumulatedSnowCm: Math.max(0, accumulatedSnowCm),
+                            groundSnowDepthCm: Math.max(0, groundSnowDepthCm),
+                            weatherCode
+                        }
+                    };
+                });
+            } catch (err) {
+                console.warn('Open-Meteo fetch failed, falling back to simulated winter model:', err);
+                showStatus('warning', 'Open-Meteo live forecast unreachable; displaying simulated winter snowfall data.');
+                return generateSimulatedBlizzardWeather(waypoints);
+            }
+        }
+
+        function findClosestHourIndex(isoTimes, targetDate) {
+            const targetMs = targetDate.getTime();
+            let bestIdx = 0;
+            let minDiff = Infinity;
+            for (let i = 0; i < isoTimes.length; i++) {
+                const diff = Math.abs(new Date(isoTimes[i]).getTime() - targetMs);
+                if (diff < minDiff) {
+                    minDiff = diff;
+                    bestIdx = i;
+                }
+            }
+            return bestIdx;
+        }
+
+        function generateSimulatedBlizzardWeather(waypoints) {
+            const totalWaypoints = waypoints.length;
+            return waypoints.map((wp, idx) => {
+                const progress = idx / Math.max(1, totalWaypoints - 1);
+                const tempC = -3.0 - (progress * 6.0);
+                const windKmh = 20 + Math.round(progress * 28);
+                const hourlySnowRateCm = progress < 0.2 ? 0.4 : (progress < 0.6 ? 2.1 : 3.8);
+                const accumulatedSnowCm = Number(((progress * progress) * 10.4).toFixed(1));
+                const groundSnowDepthCm = Number((14 + accumulatedSnowCm + progress * 15).toFixed(1));
+                const weatherCode = progress < 0.2 ? 71 : (progress < 0.6 ? 73 : 75);
+
+                return {
+                    ...wp,
+                    weather: {
+                        tempC,
+                        windKmh,
+                        hourlySnowRateCm,
+                        accumulatedSnowCm,
+                        groundSnowDepthCm,
+                        weatherCode
+                    }
+                };
+            });
+        }
+
+        /**
+         * ============================================================================
+         * Dashboard Rendering: Summary, Google Map / Demo Canvas, Timeline & Chart
+         * ============================================================================
+         */
+        function renderDashboard(data) {
+            const { waypoints, totalDistanceMeters, totalDurationSeconds, departureDate, directionsResult } = data;
+            const isMetric = state.units === 'metric';
+
+            document.getElementById('summarySection').classList.remove('hidden');
+            document.getElementById('timelineSection').classList.remove('hidden');
+            document.getElementById('chartPanel').classList.remove('hidden');
+
+            // 1. Summary Metrics
+            const arrivalDate = waypoints[waypoints.length - 1].eta;
+            const maxNewSnowCm = Math.max(...waypoints.map(w => w.weather.accumulatedSnowCm));
+            const maxSnowRateCm = Math.max(...waypoints.map(w => w.weather.hourlySnowRateCm));
+            const tempsC = waypoints.map(w => w.weather.tempC);
+            const minTempC = Math.min(...tempsC);
+            const maxTempC = Math.max(...tempsC);
+            const maxWindKmh = Math.max(...waypoints.map(w => w.weather.windKmh));
+
+            const distFormatted = isMetric
+                ? `${(totalDistanceMeters / 1000).toFixed(0)} km`
+                : `${(totalDistanceMeters / 1609.34).toFixed(0)} mi`;
+            const hours = Math.floor(totalDurationSeconds / 3600);
+            const mins = Math.round((totalDurationSeconds % 3600) / 60);
+            const durationFormatted = hours > 0 ? `${hours}h ${mins}m drive` : `${mins}m drive`;
+
+            document.getElementById('sumDistance').textContent = distFormatted;
+            document.getElementById('sumDuration').textContent = durationFormatted;
+            document.getElementById('sumArrivalTime').textContent = formatTime(arrivalDate);
+            document.getElementById('sumDepartureTime').textContent = `Dep: ${formatTime(departureDate)}`;
+            document.getElementById('sumPeakSnow').textContent = formatSnow(maxNewSnowCm);
+            document.getElementById('sumTempRange').textContent = `${formatTemp(minTempC)} to ${formatTemp(maxTempC)}`;
+            document.getElementById('sumMaxWind').textContent = `Peak wind: ${formatWind(maxWindKmh)}`;
+
+            // Overall Winter Driving Risk Badge (Low / Moderate / High / Severe)
+            const riskBadge = document.getElementById('riskBadge');
+            if (maxNewSnowCm >= 7.5 || maxSnowRateCm >= 3.0) {
+                riskBadge.className = 'px-2.5 py-1 rounded-full text-xs font-semibold border flex items-center gap-1.5 bg-rose-500/20 border-rose-500/40 text-rose-300';
+                riskBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-400 animate-ping"></span> Severe Snow Risk`;
+            } else if (maxNewSnowCm >= 3.0 || maxSnowRateCm >= 1.5) {
+                riskBadge.className = 'px-2.5 py-1 rounded-full text-xs font-semibold border flex items-center gap-1.5 bg-indigo-500/20 border-indigo-500/40 text-indigo-300';
+                riskBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-indigo-400"></span> High Snow Risk`;
+            } else if (maxNewSnowCm >= 0.4 || maxSnowRateCm >= 0.3) {
+                riskBadge.className = 'px-2.5 py-1 rounded-full text-xs font-semibold border flex items-center gap-1.5 bg-sky-500/20 border-sky-500/40 text-sky-300';
+                riskBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-sky-400"></span> Moderate Snow`;
+            } else {
+                riskBadge.className = 'px-2.5 py-1 rounded-full text-xs font-semibold border flex items-center gap-1.5 bg-emerald-500/20 border-emerald-500/40 text-emerald-300';
+                riskBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span> Low Risk / Clear`;
+            }
+
+            // 2. Render Map (Google Maps DirectionsRenderer + Markers OR Demo Canvas)
+            if (state.googleMapsReady && !state.demoMode && directionsResult) {
+                renderGoogleMapRoute(directionsResult, waypoints);
+            } else {
+                renderDemoCanvasMap(waypoints);
+            }
+
+            // 3. Render Waypoint Timeline Cards
+            renderTimeline(waypoints);
+
+            // 4. Render Chart.js Graph
+            renderChart(waypoints);
+        }
+
+        /**
+         * Renders the Google Directions route and custom color-coded SVG Markers + InfoWindows
+         */
+        function renderGoogleMapRoute(directionsResult, waypoints) {
+            // Clear existing markers
+            state.gMarkers.forEach(m => m.setMap(null));
+            state.gMarkers = [];
+            if (state.activeInfoWindow) state.activeInfoWindow.close();
+
+            // Render route polyline via DirectionsRenderer
+            state.directionsRenderer.setDirections(directionsResult);
+
+            waypoints.forEach((wp, idx) => {
+                const { tempC, windKmh, accumulatedSnowCm, groundSnowDepthCm, weatherCode } = wp.weather;
+                const wInfo = interpretWeatherCode(weatherCode, accumulatedSnowCm);
+                const severity = getSnowSeverityStyle(accumulatedSnowCm);
+
+                // Custom SVG Marker Pin colored by snow severity
+                const pinSvg = `
+                    <svg xmlns="http://www.w3.org/2000/svg" width="44" height="48" viewBox="0 0 44 48">
+                        <path d="M22 2C11.5 2 3 10.5 3 21c0 13.5 19 25 19 25s19-11.5 19-25C41 10.5 32.5 2 22 2z" fill="${severity.hexFill}" stroke="#ffffff" stroke-width="2.5"/>
+                        <circle cx="22" cy="20" r="11" fill="#0B1324"/>
+                        <text x="22" y="24" text-anchor="middle" fill="#ffffff" font-family="JetBrains Mono, monospace" font-size="10" font-weight="bold">${Math.round(state.units === 'metric' ? tempC : (tempC * 9/5 + 32))}°</text>
+                    </svg>
+                `;
+
+                const marker = new google.maps.Marker({
+                    position: { lat: wp.lat, lng: wp.lon },
+                    map: state.gMap,
+                    title: `${wp.label} — ETA ${formatTime(wp.eta)}`,
+                    icon: {
+                        url: 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(pinSvg),
+                        scaledSize: new google.maps.Size(44, 48),
+                        anchor: new google.maps.Point(22, 46)
+                    },
+                    zIndex: idx === 0 || idx === waypoints.length - 1 ? 100 : 50 + idx
+                });
+
+                const infoHtml = `
+                    <div style="min-width: 210px; font-family: 'Inter', sans-serif;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #1E3159; padding-bottom:6px; margin-bottom:8px;">
+                            <strong style="font-size:13px; color:#F8FAFC;">${wp.label}</strong>
+                            <span style="font-family:'JetBrains Mono',monospace; font-size:11px; color:#38BDF8;">${formatTime(wp.eta)}</span>
+                        </div>
+                        <div style="display:flex; align-items:center; gap:8px; margin-bottom:8px;">
+                            <span style="font-size:20px;">${wInfo.icon}</span>
+                            <div>
+                                <div style="font-size:12px; font-weight:600; color:#E2E8F0;">${wInfo.desc}</div>
+                                <div style="font-size:11px; color:#94A3B8;">Temp: <strong style="color:#FFF;">${formatTemp(tempC)}</strong> • Wind: ${formatWind(windKmh)}</div>
+                            </div>
+                        </div>
+                        <div style="background:#060B14; border:1px solid #1E3159; border-radius:8px; padding:8px; font-size:11px;">
+                            <div style="display:flex; justify-content:space-between; margin-bottom:4px;">
+                                <span style="color:#94A3B8;">New Snow Before ETA:</span>
+                                <strong style="color:#38BDF8; font-family:'JetBrains Mono',monospace;">+${formatSnow(accumulatedSnowCm)}</strong>
+                            </div>
+                            <div style="display:flex; justify-content:space-between;">
+                                <span style="color:#94A3B8;">Ground Snow Depth:</span>
+                                <span style="color:#E2E8F0; font-family:'JetBrains Mono',monospace;">${formatSnow(groundSnowDepthCm)}</span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+
+                marker.addListener('click', () => {
+                    state.activeInfoWindow.setContent(infoHtml);
+                    state.activeInfoWindow.open(state.gMap, marker);
+                    highlightWaypointCard(idx);
+                });
+
+                marker._infoHtml = infoHtml;
+                state.gMarkers.push(marker);
+            });
+        }
+
+        /**
+         * Renders a crisp, interactive dark vector route map on HTML5 Canvas when in Demo Mode
+         */
+        function renderDemoCanvasMap(waypoints) {
+            const canvas = document.getElementById('demoRouteCanvas');
+            const container = document.getElementById('demoMapContainer');
+            if (!canvas || !container || container.classList.contains('hidden')) return;
+
+            const dpr = window.devicePixelRatio || 1;
+            const rect = container.getBoundingClientRect();
+            canvas.width = rect.width * dpr;
+            canvas.height = rect.height * dpr;
+
+            const ctx = canvas.getContext('2d');
+            ctx.scale(dpr, dpr);
+
+            const w = rect.width;
+            const h = rect.height;
+
+            // Dark Winter Grid Background
+            ctx.fillStyle = '#060B14';
+            ctx.fillRect(0, 0, w, h);
+
+            ctx.strokeStyle = 'rgba(30, 49, 89, 0.35)';
+            ctx.lineWidth = 1;
+            const gridSize = 40;
+            for (let x = 0; x < w; x += gridSize) {
+                ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+            }
+            for (let y = 0; y < h; y += gridSize) {
+                ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+            }
+
+            if (!waypoints || waypoints.length === 0) return;
+
+            // Compute lat/lon bounding box with padding
+            const lats = waypoints.map(p => p.lat);
+            const lons = waypoints.map(p => p.lon);
+            const minLat = Math.min(...lats), maxLat = Math.max(...lats);
+            const minLon = Math.min(...lons), maxLon = Math.max(...lons);
+
+            const padX = Math.max(70, w * 0.14);
+            const padY = Math.max(70, h * 0.18);
+            const spanLon = (maxLon - minLon) || 0.5;
+            const spanLat = (maxLat - minLat) || 0.5;
+
+            const projected = waypoints.map(wp => ({
+                x: padX + ((wp.lon - minLon) / spanLon) * (w - padX * 2),
+                y: h - padY - ((wp.lat - minLat) / spanLat) * (h - padY * 2),
+                wp
+            }));
+
+            // Outer Glow Route Line
+            ctx.beginPath();
+            projected.forEach((pt, i) => i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y));
+            ctx.strokeStyle = 'rgba(14, 165, 233, 0.25)';
+            ctx.lineWidth = 14;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.stroke();
+
+            // Inner Crisp Route Line
+            ctx.beginPath();
+            projected.forEach((pt, i) => i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y));
+            ctx.strokeStyle = '#38BDF8';
+            ctx.lineWidth = 4;
+            ctx.stroke();
+
+            // Draw Waypoint Nodes & Badges
+            projected.forEach((pt, idx) => {
+                const { wp } = pt;
+                const sev = getSnowSeverityStyle(wp.weather.accumulatedSnowCm);
+                const isSelected = state.selectedWaypointIdx === idx;
+
+                // Outer pulse ring if selected
+                if (isSelected) {
+                    ctx.beginPath();
+                    ctx.arc(pt.x, pt.y, 16, 0, Math.PI * 2);
+                    ctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
+                    ctx.fill();
+                }
+
+                // Node Circle
+                ctx.beginPath();
+                ctx.arc(pt.x, pt.y, isSelected ? 9 : 7, 0, Math.PI * 2);
+                ctx.fillStyle = sev.hexFill;
+                ctx.fill();
+                ctx.lineWidth = 2.5;
+                ctx.strokeStyle = '#FFFFFF';
+                ctx.stroke();
+
+                // Label Pill above node
+                const pillText = `${wp.label.split(',')[0]} • ${formatTemp(wp.weather.tempC)}${wp.weather.accumulatedSnowCm >= 0.1 ? ' (+' + formatSnow(wp.weather.accumulatedSnowCm, true) + ')' : ''}`;
+                ctx.font = '600 11px Inter, sans-serif';
+                const textWidth = ctx.measureText(pillText).width;
+                const pillW = textWidth + 16;
+                const pillH = 24;
+                const pillX = Math.min(Math.max(8, pt.x - pillW / 2), w - pillW - 8);
+                const pillY = pt.y - 36;
+
+                ctx.fillStyle = isSelected ? '#162442' : 'rgba(11, 19, 36, 0.92)';
+                ctx.beginPath();
+                ctx.roundRect(pillX, pillY, pillW, pillH, 8);
+                ctx.fill();
+                ctx.strokeStyle = isSelected ? '#38BDF8' : sev.hexFill;
+                ctx.lineWidth = 1.2;
+                ctx.stroke();
+
+                ctx.fillStyle = '#F8FAFC';
+                ctx.fillText(pillText, pillX + 8, pillY + 16);
+            });
+
+            // Click hit-testing on Demo Canvas
+            canvas.onclick = (e) => {
+                const clickRect = canvas.getBoundingClientRect();
+                const cx = e.clientX - clickRect.left;
+                const cy = e.clientY - clickRect.top;
+                projected.forEach((pt, idx) => {
+                    if (Math.hypot(cx - pt.x, cy - pt.y) < 24) {
+                        focusWaypointOnMap(idx);
+                    }
+                });
+            };
+        }
+
+        /**
+         * Renders the scrollable timeline cards in the left sidebar
+         */
+        function renderTimeline(waypoints) {
+            const container = document.getElementById('timelineContainer');
+            document.getElementById('waypointCountBadge').textContent = `${waypoints.length} checkpoints`;
+            container.innerHTML = '';
+
+            waypoints.forEach((wp, idx) => {
+                const { tempC, windKmh, accumulatedSnowCm, groundSnowDepthCm, hourlySnowRateCm, weatherCode } = wp.weather;
+                const wInfo = interpretWeatherCode(weatherCode, accumulatedSnowCm);
+                const severity = getSnowSeverityStyle(accumulatedSnowCm);
+
+                const roleLabel = wp.type === 'start'
+                    ? '<span class="px-2 py-0.5 text-[10px] font-bold uppercase bg-emerald-500/20 text-emerald-300 rounded-md">Origin</span>'
+                    : (wp.type === 'end'
+                        ? '<span class="px-2 py-0.5 text-[10px] font-bold uppercase bg-rose-500/20 text-rose-300 rounded-md">Destination</span>'
+                        : `<span class="px-2 py-0.5 text-[10px] font-medium uppercase bg-slate-800 text-slate-400 rounded-md">+${formatDurationShort(wp.elapsedSeconds)}</span>`);
+
+                const snowHighlightBanner = accumulatedSnowCm >= 0.1
+                    ? `<div class="mt-2.5 p-2.5 rounded-xl ${severity.cardAlertBg} border ${severity.cardAlertBorder} flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-2">
+                                <span class="text-base">❄️</span>
+                                <div>
+                                    <span class="text-xs font-bold ${severity.textAccent} block">+${formatSnow(accumulatedSnowCm)} new snow by ${formatTime(wp.eta)}</span>
+                                    <span class="text-[11px] text-slate-400">Rate at arrival: ${formatSnow(hourlySnowRateCm)}/hr • Ground depth: ${formatSnow(groundSnowDepthCm)}</span>
+                                </div>
+                            </div>
+                       </div>`
+                    : `<div class="mt-2.5 px-3 py-2 rounded-xl bg-midnight-950/70 border border-slate-800/80 flex items-center justify-between text-xs">
+                            <span class="text-slate-400">No new snow accumulation before arrival</span>
+                            <span class="text-slate-400 font-mono text-[11px]">Depth: ${formatSnow(groundSnowDepthCm)}</span>
+                       </div>`;
+
+                const card = document.createElement('div');
+                card.id = `waypoint-card-${idx}`;
+                card.onclick = () => focusWaypointOnMap(idx);
+                card.className = 'p-3.5 rounded-2xl bg-midnight-850/90 hover:bg-midnight-800 border border-slate-800 hover:border-sky-500/50 transition-all cursor-pointer group';
+
+                card.innerHTML = `
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <div class="w-9 h-9 rounded-xl bg-midnight-950 border border-slate-800 flex items-center justify-center text-lg flex-shrink-0 group-hover:scale-105 transition-transform">
+                                ${wInfo.icon}
+                            </div>
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <h4 class="text-sm font-semibold text-white truncate">${wp.label}</h4>
+                                    ${roleLabel}
+                                </div>
+                                <p class="text-xs text-slate-400 mt-0.5">${wInfo.desc} • Wind ${formatWind(windKmh)}</p>
+                            </div>
+                        </div>
+
+                        <div class="text-right flex-shrink-0">
+                            <div class="text-xs font-mono font-semibold text-sky-400">${formatTime(wp.eta)}</div>
+                            <div class="text-sm font-bold font-mono text-white mt-0.5">${formatTemp(tempC)}</div>
+                        </div>
+                    </div>
+                    ${snowHighlightBanner}
+                `;
+
+                container.appendChild(card);
+            });
+        }
+
+        /**
+         * Pans/zooms map to clicked waypoint card and opens its Google Maps InfoWindow
+         */
+        function focusWaypointOnMap(idx) {
+            const wp = state.currentRouteData.waypoints[idx];
+            if (!wp) return;
+
+            state.selectedWaypointIdx = idx;
+            highlightWaypointCard(idx);
+
+            if (state.googleMapsReady && !state.demoMode && state.gMarkers[idx]) {
+                const marker = state.gMarkers[idx];
+                state.gMap.panTo({ lat: wp.lat, lng: wp.lon });
+                if (state.gMap.getZoom() < 9) state.gMap.setZoom(9);
+                state.activeInfoWindow.setContent(marker._infoHtml);
+                state.activeInfoWindow.open(state.gMap, marker);
+            } else {
+                renderDemoCanvasMap(state.currentRouteData.waypoints);
+            }
+        }
+
+        function highlightWaypointCard(idx) {
+            document.querySelectorAll('[id^="waypoint-card-"]').forEach(el => {
+                el.classList.remove('ring-2', 'ring-sky-400', 'bg-midnight-800');
+            });
+
+            const activeCard = document.getElementById(`waypoint-card-${idx}`);
+            if (activeCard) {
+                activeCard.classList.add('ring-2', 'ring-sky-400', 'bg-midnight-800');
+                activeCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+        }
+
+        /**
+         * Renders a dual-axis Chart.js visualization of Temperature & Cumulative Snowfall along the route
+         */
+        function renderChart(waypoints) {
+            const ctx = document.getElementById('weatherChart').getContext('2d');
+            const isMetric = state.units === 'metric';
+
+            if (state.chartInstance) {
+                state.chartInstance.destroy();
+            }
+
+            const labels = waypoints.map(w => `${formatTime(w.eta)} (${w.label.split(',')[0]})`);
+            const snowData = waypoints.map(w => {
+                const cm = w.weather.accumulatedSnowCm;
+                return isMetric ? Number(cm.toFixed(1)) : Number((cm / 2.54).toFixed(2));
+            });
+            const tempData = waypoints.map(w => {
+                const c = w.weather.tempC;
+                return isMetric ? Number(c.toFixed(1)) : Number(((c * 9/5) + 32).toFixed(1));
+            });
+
+            const snowUnit = isMetric ? 'cm' : 'in';
+            const tempUnit = isMetric ? '°C' : '°F';
+
+            state.chartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels,
+                    datasets: [
+                        {
+                            type: 'line',
+                            label: `Temp at ETA (${tempUnit})`,
+                            data: tempData,
+                            borderColor: '#FBBF24',
+                            backgroundColor: '#FBBF24',
+                            borderWidth: 2.5,
+                            pointRadius: 4,
+                            pointHoverRadius: 6,
+                            tension: 0.35,
+                            yAxisID: 'yTemp'
+                        },
+                        {
+                            type: 'bar',
+                            label: `New Snow Before Arrival (${snowUnit})`,
+                            data: snowData,
+                            backgroundColor: 'rgba(56, 189, 248, 0.45)',
+                            borderColor: '#38BDF8',
+                            borderWidth: 1.5,
+                            borderRadius: 6,
+                            yAxisID: 'ySnow'
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: {
+                        mode: 'index',
+                        intersect: false
+                    },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: '#101B33',
+                            titleColor: '#F8FAFC',
+                            bodyColor: '#CBD5E1',
+                            borderColor: '#1E3159',
+                            borderWidth: 1,
+                            padding: 10,
+                            cornerRadius: 10
+                        }
+                    },
+                    scales: {
+                        x: {
+                            ticks: { color: '#94A3B8', font: { size: 10, family: 'JetBrains Mono' }, maxRotation: 0 },
+                            grid: { color: 'rgba(30, 49, 89, 0.35)' }
+                        },
+                        ySnow: {
+                            type: 'linear',
+                            position: 'left',
+                            beginAtZero: true,
+                            suggestedMax: isMetric ? 5 : 2,
+                            title: { display: true, text: `Snow (${snowUnit})`, color: '#38BDF8', font: { size: 10 } },
+                            ticks: { color: '#38BDF8', font: { size: 10, family: 'JetBrains Mono' } },
+                            grid: { color: 'rgba(30, 49, 89, 0.35)' }
+                        },
+                        yTemp: {
+                            type: 'linear',
+                            position: 'right',
+                            title: { display: true, text: `Temp (${tempUnit})`, color: '#FBBF24', font: { size: 10 } },
+                            ticks: { color: '#FBBF24', font: { size: 10, family: 'JetBrains Mono' } },
+                            grid: { drawOnChartArea: false }
+                        }
+                    }
+                }
+            });
+        }
+
+        /**
+         * ============================================================================
+         * Utility & Formatting Helpers
+         * ============================================================================
+         */
+        function formatTemp(celsius) {
+            if (state.units === 'metric') {
+                return `${Math.round(celsius)}°C`;
+            }
+            return `${Math.round((celsius * 9/5) + 32)}°F`;
+        }
+
+        function formatSnow(cm, compact = false) {
+            if (state.units === 'metric') {
+                const val = cm < 10 ? cm.toFixed(1) : Math.round(cm);
+                return compact ? `${val}cm` : `${val} cm`;
+            }
+            const inches = cm / 2.54;
+            const val = inches < 10 ? inches.toFixed(1) : Math.round(inches);
+            return compact ? `${val}in` : `${val} in`;
+        }
+
+        function formatWind(kmh) {
+            if (state.units === 'metric') {
+                return `${Math.round(kmh)} km/h`;
+            }
+            return `${Math.round(kmh * 0.621371)} mph`;
+        }
+
+        function formatTime(dateObj) {
+            return dateObj.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+        }
+
+        function formatDurationShort(seconds) {
+            const hrs = Math.floor(seconds / 3600);
+            const mins = Math.round((seconds % 3600) / 60);
+            if (hrs === 0) return `${mins}m`;
+            return `${hrs}h ${mins}m`;
+        }
+
+        function getSnowSeverityStyle(snowCm) {
+            if (snowCm >= 7.5) {
+                return {
+                    hexFill: '#F43F5E',
+                    cardAlertBg: 'bg-rose-500/15',
+                    cardAlertBorder: 'border-rose-500/40',
+                    textAccent: 'text-rose-300'
+                };
+            }
+            if (snowCm >= 3.0) {
+                return {
+                    hexFill: '#818CF8',
+                    cardAlertBg: 'bg-indigo-500/15',
+                    cardAlertBorder: 'border-indigo-500/40',
+                    textAccent: 'text-indigo-300'
+                };
+            }
+            if (snowCm >= 0.4) {
+                return {
+                    hexFill: '#38BDF8',
+                    cardAlertBg: 'bg-sky-500/15',
+                    cardAlertBorder: 'border-sky-500/40',
+                    textAccent: 'text-sky-300'
+                };
+            }
+            return {
+                hexFill: '#34D399',
+                cardAlertBg: 'bg-midnight-950',
+                cardAlertBorder: 'border-slate-800',
+                textAccent: 'text-emerald-300'
+            };
+        }
+
+        function interpretWeatherCode(code, snowCm) {
+            if (code === 0) return { icon: '☀️', desc: 'Clear Sky' };
+            if (code === 1 || code === 2) return { icon: '🌤️', desc: 'Partly Cloudy' };
+            if (code === 3) return { icon: '☁️', desc: 'Overcast' };
+            if (code === 45 || code === 48) return { icon: '🌫️', desc: 'Freezing Fog / Mist' };
+            if (code >= 51 && code <= 57) return { icon: '🌧️', desc: 'Light Drizzle / Freezing Drizzle' };
+            if (code >= 61 && code <= 67) return { icon: '🌧️', desc: 'Rain / Freezing Rain' };
+            if (code === 71 || code === 77 || code === 85) return { icon: '🌨️', desc: 'Light Snow Showers' };
+            if (code === 73) return { icon: '❄️', desc: 'Moderate Snowfall' };
+            if (code === 75 || code === 86) return { icon: '🌬️', desc: 'Heavy Snowfall' };
+            if (code >= 95) return { icon: '⛈️', desc: 'Winter Squall / Storm' };
+            return snowCm > 0 ? { icon: '🌨️', desc: 'Snow Flurries' } : { icon: '☁️', desc: 'Cloudy' };
+        }
+    </script>
+</body>
+</html>
